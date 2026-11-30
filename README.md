@@ -1,5 +1,5 @@
 <p align="center">
-    <img src=".forgejo/assets/header.png" alt="Xinux'es {E-IMZO Manager}">
+    <img src=".forgejo/assets/header.png" alt="Xinux {E-IMZO Manager}">
 </p>
 
 <p align="center">
