@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-    <h3 align="center">E-IMZO Key Management Application written on Rust/GTK.</h3>
+    <h3 align="center">E-IMZO key management application written on Rust/GTK.</h3>
 </p>
 
 <p align="center">
