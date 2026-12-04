@@ -11,7 +11,7 @@ use crate::{
         shortcuts::{Shortcut, ShortcutsDialog, ShortcutsDialogInit},
         welcome::WelcomeModel,
     },
-    utils::{is_service_active, is_service_installed},
+    utils::{bus::EImzoUnitProxy, is_service_active, is_service_installed},
 };
 use gettextrs::gettext;
 use relm4::{
@@ -41,6 +41,8 @@ pub struct App {
     service_installed: bool,
     service: gtk::Button,
     service_limiter: bool,
+
+    proxy: Option<EImzoUnitProxy<'static>>,
 }
 
 #[derive(Debug)]
@@ -51,6 +53,7 @@ pub enum AppMsg {
     RefreshService(bool),
     ShowMessage(String),
     ServiceLimiter(bool),
+    SetProxy(EImzoUnitProxy<'static>),
 }
 
 #[relm4::component(pub)]
@@ -180,6 +183,7 @@ impl SimpleComponent for App {
             service_installed: is_service_installed(),
             service: gtk::Button::new(),
             service_limiter: false,
+            proxy: None,
         };
 
         let widgets = view_output!();
@@ -200,6 +204,16 @@ impl SimpleComponent for App {
               }
             },
         );
+
+        sender.command(move |_, shutdown| async {
+            shutdown.register(async {
+                let connection = zbus::Connection::session().await.unwrap();
+                let proxy: EImzoUnitProxy<'static> =
+                    EImzoUnitProxy::new(&connection).await.unwrap();
+
+                sender.input(AppMsg::SetProxy(proxy));
+            });
+        });
 
         ComponentParts { model, widgets }
     }
@@ -270,6 +284,7 @@ impl SimpleComponent for App {
                     .present(relm4::main_application().active_window().as_ref());
             }
             AppMsg::ServiceLimiter(is_clicable) => self.service_limiter = is_clicable,
+            AppMsg::SetProxy(proxy) => self.proxy = Some(proxy),
         }
     }
 

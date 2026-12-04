@@ -57,7 +57,7 @@ fn main() {
     let app = RelmApp::from_app(app);
     app.visible_on_activate(true)
         .with_args(vec![])
-        .run::<App>(());
+        .run_async::<App>(());
 }
 
 fn setup_gettext() {

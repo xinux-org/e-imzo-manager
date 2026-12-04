@@ -10,6 +10,7 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
 };
+pub mod bus;
 
 const SERVICE_NAME: &str = "e-imzo.service";
 

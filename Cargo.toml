@@ -37,5 +37,6 @@ tokio = { version = "1.54.1", default-features = false, features = [
 e-imzo = "0.4.2"
 uzers = "0.12.2"
 anyhow = "1.0.104"
+zbus = "6.6.0"
 [patch.crates-io]
 relm4 = { git = "https://github.com/Relm4/Relm4", rev = "233314aa522ca65f213523b143a3cce74a415e36" }
