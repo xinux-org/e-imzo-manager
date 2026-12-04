@@ -38,6 +38,7 @@ just trans
 
 ## Building
 If you are going to only try or use this application, simply run:
+
 ```bash
 # Call the flake via nix. Do not run it inside nix-shell!
 nix run github:xinux-org/e-imzo-manager
