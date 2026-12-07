@@ -10,36 +10,7 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
 };
-
-const SERVICE_NAME: &str = "e-imzo.service";
-
-pub fn is_service_installed() -> bool {
-    let output = Command::new("systemctl")
-        .args(["--user", "is-enabled", SERVICE_NAME])
-        .output()
-        .ok();
-
-    let status = match output {
-        Some(output) => String::from_utf8_lossy(&output.stdout).trim().to_string(),
-        None => return false,
-    };
-
-    matches!(status.as_str(), "enabled" | "static")
-}
-
-pub fn is_service_active() -> bool {
-    let output = Command::new("systemctl")
-        .args(["--user", "is-active", SERVICE_NAME])
-        .output()
-        .ok();
-
-    let status = match output {
-        Some(output) => String::from_utf8_lossy(&output.stdout).trim().to_string(),
-        None => return false,
-    };
-
-    matches!(status.as_str(), "active")
-}
+pub mod bus;
 
 pub fn get_pfx_files_in_folder() -> Result<Vec<String>> {
     let path = Path::new(MEDIA_DSKEYS);

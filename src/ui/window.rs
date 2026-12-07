@@ -7,18 +7,19 @@ use crate::{
         alert::{ToggleServiceDialog, ToggleServiceDialogMsg},
         awesome::AwesomeModel,
         localhost::Localhost,
-        select_mode::{SelectModeMsg, SelectModePage, SelectModeStack},
+        select_mode::{SelectModeInit, SelectModeMsg, SelectModePage, SelectModeStack},
         shortcuts::{Shortcut, ShortcutsDialog, ShortcutsDialogInit},
-        welcome::WelcomeModel,
+        welcome::{WelcomeModel, WelcomeModelInit},
     },
-    utils::{is_service_active, is_service_installed},
+    utils::bus::{ActiveState, EImzoUnitProxy, UnitFileState},
 };
+use futures_util::stream::StreamExt;
 use gettextrs::gettext;
 use relm4::{
-    Component, ComponentController, ComponentParts, ComponentSender, Controller, SimpleComponent,
+    AsyncComponentSender, Component, ComponentController, Controller, SharedState,
     actions::{AccelsPlus, RelmAction, RelmActionGroup},
     adw::{self, prelude::*},
-    component::AsyncComponent,
+    component::{AsyncComponent, AsyncComponentParts, SimpleAsyncComponent},
     gtk::{self, gio, glib},
     main_application,
     prelude::{AsyncComponentController, AsyncController},
@@ -53,8 +54,10 @@ pub enum AppMsg {
     ServiceLimiter(bool),
 }
 
-#[relm4::component(pub)]
-impl SimpleComponent for App {
+pub static EIMZO_UNIT_PROXY_STATE: SharedState<Option<EImzoUnitProxy<'_>>> = SharedState::new();
+
+#[relm4::component(pub, async)]
+impl SimpleAsyncComponent for App {
     type Init = ();
     type Input = AppMsg;
     type Output = ();
@@ -140,12 +143,31 @@ impl SimpleComponent for App {
         },
     }
 
-    fn init(
+    async fn init(
         _init: Self::Init,
         root: Self::Root,
-        sender: ComponentSender<Self>,
-    ) -> ComponentParts<Self> {
-        let service_active = is_service_active();
+        sender: AsyncComponentSender<Self>,
+    ) -> AsyncComponentParts<Self> {
+        if let Ok(connection) = zbus::Connection::session().await
+            && let Ok(proxy) = EImzoUnitProxy::new(&connection).await
+        {
+            *EIMZO_UNIT_PROXY_STATE.write() = Some(proxy);
+        }
+
+        let mut service_active = false;
+        let mut service_installed = false;
+
+        if let Some(proxy) = EIMZO_UNIT_PROXY_STATE.read().as_ref() {
+            if let Ok(active_state) = proxy.active_state().await {
+                service_active = active_state == ActiveState::Active;
+            }
+
+            if let Ok(unit_state) = proxy.unit_file_state().await {
+                service_installed =
+                    matches!(unit_state, UnitFileState::Enabled | UnitFileState::Static);
+            }
+        }
+
         let page: Page = if service_active {
             Page::SelectMode
         } else {
@@ -157,11 +179,11 @@ impl SimpleComponent for App {
             .forward(sender.input_sender(), identity);
 
         let welcome_page = WelcomeModel::builder()
-            .launch(())
+            .launch(WelcomeModelInit { service_installed })
             .forward(sender.input_sender(), identity);
 
         let select_mode_page = SelectModePage::builder()
-            .launch(())
+            .launch(SelectModeInit { service_active })
             .forward(sender.input_sender(), identity);
 
         let tooltip_text = if service_active {
@@ -177,7 +199,7 @@ impl SimpleComponent for App {
             welcome_page,
             select_mode_page,
             tooltip_text,
-            service_installed: is_service_installed(),
+            service_installed,
             service: gtk::Button::new(),
             service_limiter: false,
         };
@@ -189,22 +211,23 @@ impl SimpleComponent for App {
         widgets.load_window_size();
         model.setup_shortcuts(root, &sender, &widgets);
 
-        glib::timeout_add_seconds_local(
-            2,
-            glib::clone! { #[strong] sender, move || {
-                if is_service_installed() {
-                    let active = is_service_active();
-                    sender.input(AppMsg::RefreshService(active));
-                }
-                glib::ControlFlow::Continue
-              }
-            },
-        );
+        if let Some(proxy) = EIMZO_UNIT_PROXY_STATE.read().as_ref() {
+            let proxy = proxy.clone();
+            relm4::spawn(async move {
+                let mut active_state_stream = proxy.receive_active_state_changed().await;
 
-        ComponentParts { model, widgets }
+                while let Some(property) = active_state_stream.next().await {
+                    if let Ok(active_state) = property.get().await {
+                        sender.input(AppMsg::RefreshService(active_state == ActiveState::Active));
+                    }
+                }
+            });
+        }
+
+        AsyncComponentParts { model, widgets }
     }
 
-    fn update(&mut self, message: Self::Input, sender: ComponentSender<Self>) {
+    async fn update(&mut self, message: Self::Input, sender: AsyncComponentSender<Self>) {
         match message {
             AppMsg::Quit => {
                 main_application().quit();
@@ -303,8 +326,8 @@ impl App {
     pub fn setup_shortcuts(
         &mut self,
         root: adw::ApplicationWindow,
-        sender: &ComponentSender<Self>,
-        widgets: &<Self as Component>::Widgets,
+        sender: &AsyncComponentSender<Self>,
+        widgets: &<Self as AsyncComponent>::Widgets,
     ) {
         let mut actions = RelmActionGroup::<WindowActionGroup>::new();
         let app = root.application().unwrap();

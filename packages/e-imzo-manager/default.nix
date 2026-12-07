@@ -15,7 +15,7 @@ pkgs.stdenv.mkDerivation {
   src = pkgs.lib.cleanSource ../..;
   cargoDeps = pkgs.rustPlatform.fetchCargoVendor {
     src = ../..;
-    hash = "sha256-HCDyVHBi7u19e6vdVzBTnM/gE/Cpqjf1Tzwp6jOQS6c=";
+    hash = "sha256-5NycsJ3jNOWUdM861M1fXonNUZXrPZbIeE26PtlGCME=";
   };
 
   nativeBuildInputs = with pkgs; [
