@@ -19,9 +19,16 @@ use ui::window::App;
 
 fn main() {
     gtk::init().unwrap();
+
+    let mut log_level_filter = tracing::Level::WARN;
+
+    if cfg!(debug_assertions) {
+        log_level_filter = tracing::Level::DEBUG;
+    }
+
     tracing_subscriber::fmt()
         .with_span_events(tracing_subscriber::fmt::format::FmtSpan::FULL)
-        .with_max_level(tracing::Level::INFO)
+        .with_max_level(log_level_filter)
         .init();
 
     // setup gettext
