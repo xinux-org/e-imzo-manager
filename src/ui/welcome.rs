@@ -1,5 +1,4 @@
 use crate::ui::window::AppMsg;
-use crate::utils::is_service_installed;
 use gettextrs::gettext;
 use relm4::{
     gtk::{self, gdk::Texture, glib, prelude::*},
@@ -7,7 +6,13 @@ use relm4::{
     *,
 };
 
-pub struct WelcomeModel;
+pub struct WelcomeModel {
+    service_installed: bool,
+}
+
+pub struct WelcomeModelInit {
+    pub service_installed: bool,
+}
 
 impl WelcomeModel {
     async fn embedded_logo(&self) -> Texture {
@@ -19,7 +24,7 @@ impl WelcomeModel {
 
 #[relm4::component(pub, async)]
 impl AsyncComponent for WelcomeModel {
-    type Init = ();
+    type Init = WelcomeModelInit;
     type Input = ();
     type Output = AppMsg;
     type CommandOutput = ();
@@ -46,7 +51,7 @@ impl AsyncComponent for WelcomeModel {
                 set_margin_all: 1,
             },
 
-            if is_service_installed() {
+            if model.service_installed {
                 gtk::Label {
                     #[watch]
                     set_label: &gettext("Please click the red button to start e-imzo service"),
@@ -61,11 +66,13 @@ impl AsyncComponent for WelcomeModel {
         }
     }
     async fn init(
-        _init: Self::Init,
+        init: Self::Init,
         root: Self::Root,
         _sender: AsyncComponentSender<Self>,
     ) -> AsyncComponentParts<Self> {
-        let model = WelcomeModel;
+        let model = WelcomeModel {
+            service_installed: init.service_installed,
+        };
         let widgets = view_output!();
 
         AsyncComponentParts { model, widgets }
