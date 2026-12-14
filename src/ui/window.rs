@@ -19,12 +19,12 @@ use relm4::{
     AsyncComponentSender, Component, ComponentController, Controller, SharedState,
     actions::{AccelsPlus, RelmAction, RelmActionGroup},
     adw::{self, prelude::*},
-    component::{AsyncComponent, AsyncComponentParts, SimpleAsyncComponent},
+    component::{AsyncComponent, AsyncComponentParts},
     gtk::{self, gio, glib},
     main_application,
     prelude::{AsyncComponentController, AsyncController},
 };
-use std::{convert::identity, time::Duration};
+use std::{convert::identity, future, time::Duration};
 
 #[derive(Debug, Clone)]
 pub enum Page {
@@ -54,14 +54,20 @@ pub enum AppMsg {
     ServiceLimiter(bool),
 }
 
+#[derive(Debug)]
+pub enum AppCommandOutput {
+    RefreshService(bool),
+}
+
 pub static EIMZO_UNIT_PROXY_STATE: SharedState<Option<EImzoUnitProxy<'_>>> = SharedState::new();
 
 #[relm4::component(pub, async)]
-impl SimpleAsyncComponent for App {
+impl AsyncComponent for App {
     type Init = ();
     type Input = AppMsg;
     type Output = ();
     type Widgets = AppWidgets;
+    type CommandOutput = AppCommandOutput;
 
     menu! {
         primary_menu: {
@@ -213,21 +219,32 @@ impl SimpleAsyncComponent for App {
 
         if let Some(proxy) = EIMZO_UNIT_PROXY_STATE.read().as_ref() {
             let proxy = proxy.clone();
-            relm4::spawn(async move {
-                let mut active_state_stream = proxy.receive_active_state_changed().await;
-
-                while let Some(property) = active_state_stream.next().await {
-                    if let Ok(active_state) = property.get().await {
-                        sender.input(AppMsg::RefreshService(active_state == ActiveState::Active));
-                    }
-                }
+            sender.command(|sender, shutdown| async move {
+                shutdown
+                    .register(async {
+                        let mut active_state_stream = proxy.receive_active_state_changed().await;
+                        while let Some(property) = active_state_stream.next().await {
+                            if let Ok(active_state) = property.get().await {
+                                sender.emit(AppCommandOutput::RefreshService(
+                                    active_state == ActiveState::Active,
+                                ));
+                            }
+                        }
+                    })
+                    .drop_on_shutdown()
+                    .await;
             });
         }
 
         AsyncComponentParts { model, widgets }
     }
 
-    async fn update(&mut self, message: Self::Input, sender: AsyncComponentSender<Self>) {
+    async fn update(
+        &mut self,
+        message: Self::Input,
+        sender: AsyncComponentSender<Self>,
+        _root: &Self::Root,
+    ) {
         match message {
             AppMsg::Quit => {
                 main_application().quit();
@@ -293,6 +310,19 @@ impl SimpleAsyncComponent for App {
                     .present(relm4::main_application().active_window().as_ref());
             }
             AppMsg::ServiceLimiter(is_clicable) => self.service_limiter = is_clicable,
+        }
+    }
+
+    async fn update_cmd(
+        &mut self,
+        message: Self::CommandOutput,
+        sender: AsyncComponentSender<Self>,
+        _root: &Self::Root,
+    ) {
+        match message {
+            AppCommandOutput::RefreshService(active) => {
+                sender.input_sender().emit(AppMsg::RefreshService(active));
+            }
         }
     }
 
