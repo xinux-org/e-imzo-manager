@@ -69,3 +69,9 @@ pub fn check_keys_ownership() -> Result<u32> {
     let uid = metadata.uid();
     Ok(uid)
 }
+
+pub async fn check_online() -> bool {
+    reqwest::get("https://nmcheck.gnome.org/check_network_status.txt")
+        .await
+        .is_ok()
+}

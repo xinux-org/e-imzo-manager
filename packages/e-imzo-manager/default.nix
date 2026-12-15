@@ -15,7 +15,7 @@ pkgs.stdenv.mkDerivation {
   src = pkgs.lib.cleanSource ../..;
   cargoDeps = pkgs.rustPlatform.fetchCargoVendor {
     src = ../..;
-    hash = "sha256-5NycsJ3jNOWUdM861M1fXonNUZXrPZbIeE26PtlGCME=";
+    hash = "sha256-J3pkGVcQXvtrtcifcnOlvoG4FjVSnfXnyPZHXnBIXws=";
   };
 
   nativeBuildInputs = with pkgs; [
@@ -39,6 +39,7 @@ pkgs.stdenv.mkDerivation {
     gnome-desktop
     libadwaita
     openssl
+    aws-lc
   ];
 
   meta = {

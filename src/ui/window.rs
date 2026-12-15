@@ -11,7 +11,10 @@ use crate::{
         shortcuts::{Shortcut, ShortcutsDialog, ShortcutsDialogInit},
         welcome::{WelcomeModel, WelcomeModelInit},
     },
-    utils::bus::{ActiveState, EImzoUnitProxy, UnitFileState},
+    utils::{
+        bus::{ActiveState, EImzoUnitProxy, UnitFileState},
+        check_online,
+    },
 };
 use futures_util::stream::StreamExt;
 use gettextrs::gettext;
@@ -24,7 +27,7 @@ use relm4::{
     main_application,
     prelude::{AsyncComponentController, AsyncController},
 };
-use std::{convert::identity, future, time::Duration};
+use std::{convert::identity, time::Duration};
 
 #[derive(Debug, Clone)]
 pub enum Page {
@@ -42,6 +45,7 @@ pub struct App {
     service_installed: bool,
     service: gtk::Button,
     service_limiter: bool,
+    offline_banner: adw::Banner,
 }
 
 #[derive(Debug)]
@@ -52,11 +56,13 @@ pub enum AppMsg {
     RefreshService(bool),
     ShowMessage(String),
     ServiceLimiter(bool),
+    CheckNetwork,
 }
 
 #[derive(Debug)]
 pub enum AppCommandOutput {
     RefreshService(bool),
+    ShowOfflineBanner(bool),
 }
 
 pub static EIMZO_UNIT_PROXY_STATE: SharedState<Option<EImzoUnitProxy<'_>>> = SharedState::new();
@@ -127,6 +133,14 @@ impl AsyncComponent for App {
                         set_icon_name: "open-menu-symbolic",
                         set_menu_model: Some(&primary_menu),
                     }
+                },
+
+                #[name = "offline_banner"]
+                adw::Banner {
+                    set_title: "No internet connection",
+                    set_revealed: false,
+                    set_button_label: Some("Refresh"),
+                    connect_button_clicked => AppMsg::CheckNetwork,
                 },
 
                 match model.page {
@@ -208,14 +222,21 @@ impl AsyncComponent for App {
             service_installed,
             service: gtk::Button::new(),
             service_limiter: false,
+            offline_banner: adw::Banner::default(),
         };
 
         let widgets = view_output!();
+
         let service = widgets.service.to_owned();
+        let offline_banner = widgets.offline_banner.to_owned();
+
         model.service = service;
+        model.offline_banner = offline_banner;
 
         widgets.load_window_size();
         model.setup_shortcuts(root, &sender, &widgets);
+
+        sender.input(AppMsg::CheckNetwork);
 
         if let Some(proxy) = EIMZO_UNIT_PROXY_STATE.read().as_ref() {
             let proxy = proxy.clone();
@@ -310,6 +331,20 @@ impl AsyncComponent for App {
                     .present(relm4::main_application().active_window().as_ref());
             }
             AppMsg::ServiceLimiter(is_clicable) => self.service_limiter = is_clicable,
+            AppMsg::CheckNetwork => {
+                sender.command(|sender, shutdown_receiver| async move {
+                    shutdown_receiver
+                        .register(async {
+                            sender.send(AppCommandOutput::ShowOfflineBanner(false));
+
+                            let online = check_online().await;
+
+                            sender.send(AppCommandOutput::ShowOfflineBanner(!online));
+                        })
+                        .drop_on_shutdown()
+                        .await;
+                });
+            }
         }
     }
 
@@ -322,6 +357,9 @@ impl AsyncComponent for App {
         match message {
             AppCommandOutput::RefreshService(active) => {
                 sender.input_sender().emit(AppMsg::RefreshService(active));
+            }
+            AppCommandOutput::ShowOfflineBanner(revealed) => {
+                self.offline_banner.set_revealed(revealed);
             }
         }
     }

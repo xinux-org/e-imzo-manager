@@ -290,6 +290,8 @@ impl AsyncComponent for SelectModePage {
                 // wait enough to wait e-imzo.service activation
                 tokio::time::sleep(Duration::from_millis(2500)).await;
 
+                sender.output(AppMsg::CheckNetwork);
+
                 // Hmm..., When service active and user launches app then toggle button
                 // changes from gray to green. If user press toggle button in
                 // grey color stage which is NOT YET connected to e_imzo sdk then EIMZO
